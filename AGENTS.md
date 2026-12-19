@@ -8,11 +8,11 @@ A lightweight, zero-permission, zero-dependency macOS menu-bar utility that keep
 ## Roadmap
 - **Phase 0 — Scaffold & Core Engine (Done):** `Package.swift` (Swift 6), `StayLitCore`, `StayLit`, `StayLitCoreTests`, and the pure `StayLitEngine` state machine & rule resolver with full Swift Testing unit tests.
 - **Phase 1 — System Bridges (Done):** `PowerAssertionController` (public IOKit `IOPMAssertion`), `AppRuleMonitor` (KVO on `NSWorkspace.runningApplications`), `BatteryMonitor` (`IOPSNotificationCreateRunLoopSource`), and one-shot timer scheduling.
-- **Phase 2 — Menu-Bar App:** AppKit `NSStatusItem` (left-click glass panel, Option-click/right-click quick toggle), Liquid Glass popover (`NSGlassEffectView` with `NSVisualEffectView` fallback), and a standard Settings window for App Rules, Battery Guard, Sleep Mode, and Launch at Login.
+- **Phase 2 — Menu-Bar App (Done):** AppKit `NSStatusItem` (left-click glass panel, Option-click/right-click quick toggle), Liquid Glass popover (`NSGlassEffectView` with `NSVisualEffectView` fallback), and a standard Settings window for App Rules, Battery Guard, Sleep Mode, and Launch at Login.
 - **Phase 3 — Bundling & Polish:** `scripts/bundle.sh` producing `build/StayLit.app`, `SMAppService` Launch at Login verification, app icon, and menu-bar symbol states.
 
 ## Current status (updated 2026-12-20)
-Phases 0 and 1 are complete and tested (51 tests across 9 suites, zero warnings). **Next up: Phase 2.** `StayLitApp.swift` is still a placeholder that prints one line; no AppKit UI or glass panel exists yet.
+Phases 0, 1, and 2 are complete and tested (65 tests across 13 suites, zero warnings). **Next up: Phase 3.** `scripts/bundle.sh`, app icon, and `SMAppService` verification in a bundled `.app` remain to be done.
 
 **Already built in `StayLitCore`:**
 - `StayLitEngine`: pure state and rule resolution.
@@ -21,31 +21,44 @@ Phases 0 and 1 are complete and tested (51 tests across 9 suites, zero warnings)
 - `Monitors/WallClockTimerScheduler` + `SystemWakeObserver`: one-shot `TimerScheduling` anchored to wall-clock deadlines; observes `NSWorkspace.didWakeNotification` only while a deadline is active and fires/re-arms on wake.
 - `Monitors/AppRuleMonitor` + `SystemWorkspaceObserver`: seeds `setRunningApps(_:)` once, then forwards `RunningApp` launch/terminate events from KVO on `runningApplications` (skipping apps without a bundle ID).
 - `Monitors/BatteryMonitor` + `SystemPowerSourceObserver` + `PowerSourceParser`: seeds `updatePowerState(_:)` once, then forwards deduplicated IOPS run-loop callback updates. Failed reads are `nil` and keep the last known state.
-- Protocols `PowerAssertionControlling`, `TimerScheduling`, `StayLitClock` (with `SystemClock`), `WorkspaceObserving`, `PowerSourceObserving`, and `SystemWakeObserving`, plus fakes in `Tests/StayLitCoreTests/Fakes/`.
+- `Storage/UserDefaultsSettingsStore` (with `SettingsStoring` and `StayLitSettings`): `UserDefaults`-backed JSON persistence that never writes on `load()` and skips redundant writes on `save(_:)`.
+- `MenuBarVisualState` and `CountdownFormatter`: pure helpers resolving the UI-facing icon state (never showing awake without a held assertion) and formatting countdown timers / quick-timer preset labels.
+- `AppRuleOverrideNote`: pure helper for the panel note shown when an app rule changes the default sleep mode.
+- `StayLitController.onObservedInputsChange`: display-refresh callback for power/running-app changes; `onStateChange` stays quiet for changes that do not affect `effectiveState`.
+- Protocols `PowerAssertionControlling`, `TimerScheduling`, `StayLitClock` (with `SystemClock`), `WorkspaceObserving`, `PowerSourceObserving`, `SystemWakeObserving`, and `SettingsStoring`, plus fakes in `Tests/StayLitCoreTests/Fakes/`.
 
-**Phase 1 checklist:**
-- [x] `Power/PowerAssertionController`: real IOKit implementation of `PowerAssertionControlling`. Follow the failure contract in `.agents/rules/power-and-safety.md`.
-- [x] `Monitors/` one-shot timer: real implementation of `TimerScheduling`. `deadline` is a wall-clock `Date`; make sure a deadline that passes during system sleep is handled on wake. Firing early is safe, because the controller reschedules.
-- [x] `Monitors/AppRuleMonitor`: seed with `setRunningApps(_:)`, then call `appDidLaunch(_:)` / `appDidTerminate(_:)` with a `RunningApp` (bundle ID **and** `processIdentifier`). Skip apps without a bundle ID.
-- [x] `Monitors/BatteryMonitor`: call `updatePowerState(_:)` with the startup reading and on every IOPS callback.
-- [x] Observer protocols and fakes for the workspace and battery monitors, with tests.
+**Already built in `Sources/StayLit/`:**
+- `StayLitApp` & `AppDelegate`: `@main @MainActor` AppKit `.accessory` entry point, minimal `NSApp.mainMenu` (Quit/Edit/Close Window shortcuts), battery-before-apps startup order, and `shutdown()` on `applicationWillTerminate`.
+- `AppModel`: `@Observable` `@MainActor` bridge over `StayLitController`, `BatteryMonitor`, `AppRuleMonitor`, `UserDefaultsSettingsStore`, and `LaunchAtLoginManager`.
+- `StatusController`: `NSStatusItem` with template SF Symbols for idle / display+system / system-only / paused / error states; left-click toggles glass panel, Option-click or right-click quick-toggles manual Keep-Awake.
+- `GlassContainerView`, `GlassPanelController`, `PanelView`, `PanelCountdownClock`: lazily allocated borderless `NSPanel` using `NSGlassEffectView` on macOS 26+ (via `.contentView`) with `NSVisualEffectView` fallback on macOS 15; outside-click and Escape dismissal; 1-second countdown ticker runs only while open with an active timed trigger; all views released on close.
+- `SettingsWindowController`, `SettingsView`, `LaunchAtLoginManager`: lazily created standard solid Settings window (General, App Rules, Battery Guard tabs), on-demand app icons without caching, and `SMAppService.mainApp` integration (disabled with notice when unbundled).
 
-**Phase 2 must know:**
-- `effectiveState` is the *desired* state. The menu-bar symbol must also check `heldAssertionMode` and `lastAssertionError`, so it never shows "awake" when no assertion is held.
-- `onStateChange` fires when `effectiveState` **or** `lastAssertionError` changes, so it can fire with an unchanged state. It does not fire for the initial state; read that after `init`.
-- Call `shutdown()` from `applicationWillTerminate`. It is permanent; that controller cannot be restarted.
+**Phase 2 checklist (ready for review):**
+- [x] `StayLitCore` additions: `StayLitSettings`, `SettingsStoring`, `UserDefaultsSettingsStore` (no write on `load()`, deduplicated `save(_:)`), `MenuBarVisualState` (checks `heldAssertionMode` and `lastAssertionError` so UI never claims "awake" without a held assertion), and `CountdownFormatter`, with 11 new Swift Testing unit tests.
+- [x] `StayLitApp` + `AppDelegate`: `@main @MainActor` `.accessory` AppKit entry point, minimal `NSApp.mainMenu` (`Cmd+Q`, `Edit`, `Cmd+W`), `BatteryMonitor.start()` seeded before `AppRuleMonitor.start()`, and `shutdown()` called from `applicationWillTerminate`.
+- [x] `StatusController`: `NSStatusItem` with template SF Symbols for idle / display+system / system-only / paused / error; left-click toggles glass panel, Option-click or right-click quick-toggles manual Keep-Awake independently of app rules.
+- [x] `GlassPanelController` + `GlassContainerView` + `PanelView` + `PanelCountdownClock`: lazily allocated borderless `.nonactivatingPanel` `NSPanel` using `NSGlassEffectView` on macOS 26+ (embedding via `.contentView`, no glass-on-glass) with behind-window `NSVisualEffectView` fallback on macOS 15; click-outside (ignoring status-button window via `windowNumber`) and Escape dismissal; 1-second countdown ticker runs only while panel is open with an active timed trigger; panel and views released on close.
+- [x] `SettingsWindowController` + `SettingsView` + `LaunchAtLoginManager`: lazily created standard solid Settings window (`General`, `App Rules`, `Battery Guard`), released on `windowWillClose`; on-demand app icons without caching; `Choose App…` (`NSOpenPanel`) and `Add Running App` menu; `SMAppService.mainApp` guarded when unbundled.
+
+**Phase 3 must know:**
+- `LaunchAtLoginManager` checks `Bundle.main.bundleURL.pathExtension == "app"`; once `scripts/bundle.sh` produces `build/StayLit.app` with a proper `Info.plist` (`LSUIElement = true`, bundle identifier, `LSMinimumSystemVersion = 15.0`), verify real `SMAppService.mainApp` register/unregister and System Settings Login Items behavior.
+- Verify `NSGlassEffectView` appearance, dynamic panel resizing, and `pmset -g assertions | grep -i StayLit` live against the bundled `.app`.
+- Verify live: Settings opens above another frontmost app, the Launch at Login approval/cancel flow refreshes, and the macOS 15 fallback panel has rounded corners.
+- App icon and any custom menu-bar symbol refinements live in Phase 3.
 
 ## Planned layout
 - `Package.swift` — Swift 6, macOS target, zero third-party dependencies
 - `Sources/StayLitCore/` — pure logic and protocol-backed system adapters (no AppKit UI imports)
-  - `Engine/` — `StayLitEngine` state machine and rule resolver
-  - `Power/` — `PowerAssertionController` (public IOKit wrapper)
-  - `Monitors/` — `AppRuleMonitor`, `BatteryMonitor`, one-shot timer scheduler
-  - `Protocols/` — abstractions over power assertions, timers, and the clock
-  - `Models/` — value types for sleep mode, timers, app rules, running apps, battery guard, and effective state
-- `Sources/StayLit/` — AppKit entry point, `StatusController`, glass `PanelView`, `SettingsView`, `LaunchAtLogin`, `AppModel`
-- `Tests/StayLitCoreTests/` — Swift Testing unit tests with fake power, workspace, battery, and clock dependencies
-- `scripts/bundle.sh` — builds `build/StayLit.app`
+  - `Engine/` — `StayLitEngine` state machine and `StayLitController` coordinator
+  - `Power/` — `PowerAssertionController`, `IOPMAssertionBackend`, `PowerAssertionError`
+  - `Monitors/` — `AppRuleMonitor`, `BatteryMonitor`, `WallClockTimerScheduler`, `PowerSourceParser`, system observers, `NotificationRegistration`
+  - `Storage/` — `UserDefaultsSettingsStore`
+  - `Protocols/` — `PowerAssertionControlling`, `TimerScheduling`, `StayLitClock`, `WorkspaceObserving`, `PowerSourceObserving`, `SystemWakeObserving`, `SettingsStoring`
+  - `Models/` — `SleepMode`, `KeepAwakeDuration`, `ManualTrigger`, `AppRule`, `RunningApp`, `BatteryGuardConfig`, `PowerState`, `EffectiveState`, `StayLitSettings`, `MenuBarVisualState`, `CountdownFormatter`, `AppRuleOverrideNote`
+- `Sources/StayLit/` — `StayLitApp`, `AppDelegate`, `AppModel`, `StatusController`, `GlassContainerView`, `GlassPanelController`, `PanelView`, `PanelCountdownClock`, `SettingsWindowController`, `SettingsView`, `LaunchAtLoginManager`
+- `Tests/StayLitCoreTests/` — Swift Testing unit tests with fake power, workspace, battery, wake, and clock dependencies
+- `scripts/bundle.sh` — builds `build/StayLit.app` (Phase 3)
 - `.agents/rules/` — modular rules loaded automatically alongside this file
 
 ## MUST rules

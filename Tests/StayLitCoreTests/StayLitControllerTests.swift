@@ -50,6 +50,34 @@ struct StayLitControllerTests {
         #expect(stateChanges.count == 2)
     }
 
+    @Test("Power and running-app changes notify observers even when effective state is unchanged")
+    func observedInputChangesNotifyWithoutStateChange() {
+        let (controller, _, power, _) = makeController()
+        let app = RunningApp(bundleIdentifier: "com.example.notes", processIdentifier: 1)
+        let battery = PowerState(isOnACPower: false, batteryPercentage: 80)
+        var inputChanges = 0
+        var stateChanges = 0
+        controller.onObservedInputsChange = { inputChanges += 1 }
+        controller.onStateChange = { _ in stateChanges += 1 }
+
+        controller.updatePowerState(battery)
+        controller.updatePowerState(battery)
+        #expect(inputChanges == 1)
+
+        controller.appDidLaunch(app)
+        controller.appDidLaunch(app)
+        #expect(inputChanges == 2)
+        controller.appDidTerminate(app)
+        controller.setRunningApps([app])
+        #expect(inputChanges == 4)
+        #expect(stateChanges == 0)
+        #expect(power.events.isEmpty)
+
+        controller.shutdown()
+        controller.appDidTerminate(app)
+        #expect(inputChanges == 4)
+    }
+
     @Test("Switching sleep mode while active replaces assertion cleanly")
     func switchingSleepModeReplacesAssertion() {
         let (controller, _, power, _) = makeController()

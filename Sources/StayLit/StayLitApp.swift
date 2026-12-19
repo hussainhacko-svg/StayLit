@@ -1,9 +1,13 @@
-import StayLitCore
+import AppKit
 
 @main
-struct StayLitApp {
+@MainActor
+enum StayLitApp {
     static func main() {
-        let engine = StayLitEngine()
-        print("StayLit Phase 0 ready (default mode: \(engine.sleepMode.rawValue))")
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.run()
     }
 }

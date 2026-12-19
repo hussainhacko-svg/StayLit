@@ -22,6 +22,11 @@ public final class StayLitController {
     /// Invoked whenever `effectiveState` or `lastAssertionError` changes.
     public var onStateChange: (@MainActor (EffectiveState) -> Void)?
 
+    /// Invoked after the engine's `powerState` or `runningApps` changes, even if `effectiveState` does not.
+    ///
+    /// For refreshing displayed values only; use `onStateChange` to react to keep-awake changes.
+    public var onObservedInputsChange: (@MainActor () -> Void)?
+
     private let powerController: any PowerAssertionControlling
     private let timerScheduler: any TimerScheduling
     private let clock: any StayLitClock
@@ -75,20 +80,17 @@ public final class StayLitController {
 
     /// Replaces the set of currently running application instances.
     public func setRunningApps(_ apps: Set<RunningApp>) {
-        engine.setRunningApps(apps)
-        reconcile()
+        updateObservedInputs { $0.setRunningApps(apps) }
     }
 
     /// Records that an application instance launched.
     public func appDidLaunch(_ app: RunningApp) {
-        engine.appDidLaunch(app)
-        reconcile()
+        updateObservedInputs { $0.appDidLaunch(app) }
     }
 
     /// Records that an application instance terminated.
     public func appDidTerminate(_ app: RunningApp) {
-        engine.appDidTerminate(app)
-        reconcile()
+        updateObservedInputs { $0.appDidTerminate(app) }
     }
 
     /// Updates the Battery Guard configuration.
@@ -99,8 +101,7 @@ public final class StayLitController {
 
     /// Updates the latest power source state.
     public func updatePowerState(_ state: PowerState) {
-        engine.updatePowerState(state)
-        reconcile()
+        updateObservedInputs { $0.updatePowerState(state) }
     }
 
     /// Cancels any pending countdown timer and releases any active power assertion.
@@ -115,6 +116,18 @@ public final class StayLitController {
         scheduledDeadline = nil
         powerController.deactivate()
         publish(state: .idle, error: nil, notifying: true)
+    }
+
+    private func updateObservedInputs(_ update: (inout StayLitEngine) -> Void) {
+        let previousPowerState = engine.powerState
+        let previousRunningApps = engine.runningApps
+        update(&engine)
+        reconcile()
+        guard !isShutDown,
+              engine.powerState != previousPowerState || engine.runningApps != previousRunningApps else {
+            return
+        }
+        onObservedInputsChange?()
     }
 
     private func handleTimerFired() {
