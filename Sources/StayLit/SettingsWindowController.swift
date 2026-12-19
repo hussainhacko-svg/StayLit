@@ -12,7 +12,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     func show() {
-        appModel.refreshLaunchAtLoginState()
+        appModel.refreshLaunchAtLoginState(clearingError: window == nil)
 
         if let window {
             bringToFront(window)
@@ -21,7 +21,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         let hostingController = NSHostingController(rootView: SettingsView(appModel: appModel))
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 380),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 460),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false

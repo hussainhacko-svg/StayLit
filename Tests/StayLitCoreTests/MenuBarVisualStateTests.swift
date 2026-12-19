@@ -55,4 +55,42 @@ struct MenuBarVisualStateTests {
         )
         #expect(resolved == .pausedByBatteryGuard(reason))
     }
+
+    @Test("All visual states expose distinct SF Symbol names")
+    func visualStatesExposeDistinctSymbols() {
+        let states: [MenuBarVisualState] = [
+            .idle,
+            .active(.displayAndSystem),
+            .active(.systemOnly),
+            .pausedByBatteryGuard(.onBatteryPower),
+            .error(message: "Failure")
+        ]
+        #expect(states.map(\.symbolName) == [
+            "sun.max",
+            "sun.max.fill",
+            "sun.horizon.fill",
+            "pause.circle",
+            "exclamationmark.triangle.fill"
+        ])
+        #expect(Set(states.map(\.symbolName)).count == states.count)
+    }
+
+    @Test("Visual state tooltips describe state and Battery Guard pause reasons")
+    func visualStateToolTips() {
+        #expect(MenuBarVisualState.idle.toolTip == "StayLit: Idle")
+        #expect(MenuBarVisualState.active(.displayAndSystem).toolTip == "StayLit: Keeping Display & System Awake")
+        #expect(MenuBarVisualState.active(.systemOnly).toolTip == "StayLit: Keeping System Awake (Display May Sleep)")
+        #expect(
+            MenuBarVisualState.pausedByBatteryGuard(.onBatteryPower).toolTip
+                == "StayLit: Paused by Battery Guard (AC only)"
+        )
+        #expect(
+            MenuBarVisualState.pausedByBatteryGuard(.lowBattery(current: 15, threshold: 20)).toolTip
+                == "StayLit: Paused by Battery Guard (15% ≤ 20%)"
+        )
+        #expect(
+            MenuBarVisualState.error(message: "IOPMAssertionCreateWithName failed").toolTip
+                == "StayLit: Assertion Error — IOPMAssertionCreateWithName failed"
+        )
+    }
 }

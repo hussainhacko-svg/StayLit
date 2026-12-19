@@ -8,23 +8,11 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
-            GeneralSettingsTab(appModel: appModel)
-                .tabItem {
-                    Label("General", systemImage: "gearshape")
-                }
-
-            AppRulesSettingsTab(appModel: appModel)
-                .tabItem {
-                    Label("App Rules", systemImage: "app.badge.checkmark")
-                }
-
-            BatteryGuardSettingsTab(appModel: appModel)
-                .tabItem {
-                    Label("Battery Guard", systemImage: "battery.50")
-                }
+            Tab("General", systemImage: "gearshape") { GeneralSettingsTab(appModel: appModel) }
+            Tab("App Rules", systemImage: "square.grid.2x2") { AppRulesSettingsTab(appModel: appModel) }
+            Tab("Battery Guard", systemImage: "battery.50percent") { BatteryGuardSettingsTab(appModel: appModel) }
         }
-        .padding(16)
-        .frame(width: 480, height: 380)
+        .frame(width: 520, height: 460)
     }
 }
 
@@ -120,9 +108,9 @@ private struct AppRulesSettingsTab: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Keep your Mac awake automatically whenever any enabled app below is running.")
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
 
             if appModel.appRules.isEmpty {
@@ -144,6 +132,7 @@ private struct AppRulesSettingsTab: View {
                     }
                 }
                 .listStyle(.bordered)
+                .alternatingRowBackgrounds()
             }
 
             HStack {
@@ -173,7 +162,7 @@ private struct AppRulesSettingsTab: View {
                 Spacer()
             }
         }
-        .padding(.top, 4)
+        .padding(20)
     }
 
     private func chooseAppFromPanel() {
@@ -242,26 +231,22 @@ private struct AppRuleRow: View {
     let onDelete: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             appIcon
-                .frame(width: 24, height: 24)
+                .frame(width: 22, height: 22)
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(rule.displayName)
-                        .font(.system(size: 12.5, weight: .medium))
                         .lineLimit(1)
                     if isRunning {
-                        Text("Running")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.green)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.green.opacity(0.14), in: Capsule())
+                        Text("running")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 Text(rule.bundleIdentifier)
-                    .font(.system(size: 10.5))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -310,7 +295,7 @@ private struct AppRuleRow: View {
             .buttonStyle(.borderless)
             .help("Remove rule")
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 3)
     }
 
     @ViewBuilder

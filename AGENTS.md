@@ -9,10 +9,10 @@ A lightweight, zero-permission, zero-dependency macOS menu-bar utility that keep
 - **Phase 0 — Scaffold & Core Engine (Done):** `Package.swift` (Swift 6), `StayLitCore`, `StayLit`, `StayLitCoreTests`, and the pure `StayLitEngine` state machine & rule resolver with full Swift Testing unit tests.
 - **Phase 1 — System Bridges (Done):** `PowerAssertionController` (public IOKit `IOPMAssertion`), `AppRuleMonitor` (KVO on `NSWorkspace.runningApplications`), `BatteryMonitor` (`IOPSNotificationCreateRunLoopSource`), and one-shot timer scheduling.
 - **Phase 2 — Menu-Bar App (Done):** AppKit `NSStatusItem` (left-click glass panel, Option-click/right-click quick toggle), Liquid Glass popover (`NSGlassEffectView` with `NSVisualEffectView` fallback), and a standard Settings window for App Rules, Battery Guard, Sleep Mode, and Launch at Login.
-- **Phase 3 — Bundling & Polish:** `scripts/bundle.sh` producing `build/StayLit.app`, `SMAppService` Launch at Login verification, app icon, and menu-bar symbol states.
+- **Phase 3 — Bundling & Polish (Done):** `scripts/bundle.sh` producing `build/StayLit.app`, `scripts/generate-icon.swift` + `Resources/AppIcon.icns`, `Resources/Info.plist`, `MenuBarVisualState` symbol/tooltip centralization, status-item highlight & coalesced panel resizing, `SMAppService` approval error polish, and `README.md`.
 
 ## Current status (updated 2026-12-20)
-Phases 0, 1, and 2 are complete and tested (65 tests across 13 suites, zero warnings). **Next up: Phase 3.** `scripts/bundle.sh`, app icon, and `SMAppService` verification in a bundled `.app` remain to be done.
+Phases 0, 1, 2, and 3 are complete and tested (67 tests across 13 suites, zero warnings). `build/StayLit.app` builds, lints, signs, and verifies cleanly. Remaining live checks are interactive desktop checks (Liquid Glass appearance, live `pmset` toggle, Settings over another frontmost app, and System Settings Login Items toggle).
 
 **Already built in `StayLitCore`:**
 - `StayLitEngine`: pure state and rule resolution.
@@ -29,23 +29,25 @@ Phases 0, 1, and 2 are complete and tested (65 tests across 13 suites, zero warn
 
 **Already built in `Sources/StayLit/`:**
 - `StayLitApp` & `AppDelegate`: `@main @MainActor` AppKit `.accessory` entry point, minimal `NSApp.mainMenu` (Quit/Edit/Close Window shortcuts), battery-before-apps startup order, and `shutdown()` on `applicationWillTerminate`.
-- `AppModel`: `@Observable` `@MainActor` bridge over `StayLitController`, `BatteryMonitor`, `AppRuleMonitor`, `UserDefaultsSettingsStore`, and `LaunchAtLoginManager`.
-- `StatusController`: `NSStatusItem` with template SF Symbols for idle / display+system / system-only / paused / error states; left-click toggles glass panel, Option-click or right-click quick-toggles manual Keep-Awake.
-- `GlassContainerView`, `GlassPanelController`, `PanelView`, `PanelCountdownClock`: lazily allocated borderless `NSPanel` using `NSGlassEffectView` on macOS 26+ (via `.contentView`) with `NSVisualEffectView` fallback on macOS 15; outside-click and Escape dismissal; 1-second countdown ticker runs only while open with an active timed trigger; all views released on close.
+- `AppModel`: `@Observable` `@MainActor` bridge over `StayLitController`, `BatteryMonitor`, `AppRuleMonitor`, `UserDefaultsSettingsStore`, and `LaunchAtLoginManager`. Clears transient `SMAppService` error when registration transitions to `.requiresApproval`; other login-item errors stay visible until the status changes or Settings is reopened.
+- `StatusController`: `NSStatusItem` with cached template SF Symbols driven by `MenuBarVisualState.symbolName` / `.toolTip` and native button highlight synchronized with panel visibility (deferred to the next run-loop turn, because AppKit clears it when click tracking ends); left-click toggles glass panel, Option-click or right-click quick-toggles manual Keep-Awake.
+- `PanelStyle`: shared panel card (`panelCard()`) and glass button (`panelGlassButton()`) styling.
+- `GlassContainerView`, `GlassPanelController`, `PanelView`, `PanelCountdownClock`: lazily allocated borderless `NSPanel` using `NSGlassEffectView` on macOS 26+ (via `.contentView`) with `NSVisualEffectView` fallback on macOS 15; outside-click and Escape dismissal; coalesced next-runloop resizing via `SizingHostingView`; dynamic battery level SF Symbol in the footer; 1-second countdown ticker runs only while open with an active timed trigger; all views released on close.
 - `SettingsWindowController`, `SettingsView`, `LaunchAtLoginManager`: lazily created standard solid Settings window (General, App Rules, Battery Guard tabs), on-demand app icons without caching, and `SMAppService.mainApp` integration (disabled with notice when unbundled).
 
-**Phase 2 checklist (ready for review):**
-- [x] `StayLitCore` additions: `StayLitSettings`, `SettingsStoring`, `UserDefaultsSettingsStore` (no write on `load()`, deduplicated `save(_:)`), `MenuBarVisualState` (checks `heldAssertionMode` and `lastAssertionError` so UI never claims "awake" without a held assertion), and `CountdownFormatter`, with 11 new Swift Testing unit tests.
-- [x] `StayLitApp` + `AppDelegate`: `@main @MainActor` `.accessory` AppKit entry point, minimal `NSApp.mainMenu` (`Cmd+Q`, `Edit`, `Cmd+W`), `BatteryMonitor.start()` seeded before `AppRuleMonitor.start()`, and `shutdown()` called from `applicationWillTerminate`.
-- [x] `StatusController`: `NSStatusItem` with template SF Symbols for idle / display+system / system-only / paused / error; left-click toggles glass panel, Option-click or right-click quick-toggles manual Keep-Awake independently of app rules.
-- [x] `GlassPanelController` + `GlassContainerView` + `PanelView` + `PanelCountdownClock`: lazily allocated borderless `.nonactivatingPanel` `NSPanel` using `NSGlassEffectView` on macOS 26+ (embedding via `.contentView`, no glass-on-glass) with behind-window `NSVisualEffectView` fallback on macOS 15; click-outside (ignoring status-button window via `windowNumber`) and Escape dismissal; 1-second countdown ticker runs only while panel is open with an active timed trigger; panel and views released on close.
-- [x] `SettingsWindowController` + `SettingsView` + `LaunchAtLoginManager`: lazily created standard solid Settings window (`General`, `App Rules`, `Battery Guard`), released on `windowWillClose`; on-demand app icons without caching; `Choose App…` (`NSOpenPanel`) and `Add Running App` menu; `SMAppService.mainApp` guarded when unbundled.
+**Phase 3 checklist:**
+- [x] `scripts/generate-icon.swift` + `Resources/AppIcon.icns`: zero-dependency CoreGraphics/AppKit PNG-in-ICNS generator producing all 10 standard macOS resolutions (16×16 through 512×512@2x).
+- [x] `Resources/Info.plist`: `com.staylit.app`, `LSUIElement = true`, `LSMinimumSystemVersion = 15.0`, `AppIcon`, `NSSupportsAutomaticTermination = false`, `NSSupportsSuddenTermination = false`.
+- [x] `scripts/bundle.sh`: builds release (`-Osize`) or configurable `BUILD_CONFIG`, supports `--regenerate-icon`, `SIGN_IDENTITY`, and optional `SWIFT_BUILD_FLAGS`, stamps the real SDK version via `-platform_version` (SwiftPM otherwise records the deployment target, 15.0), writes `Contents/PkgInfo`, runs `plutil -lint`, signs, and runs `codesign --verify --deep --strict`.
+- [x] Menu-bar & panel polish: centralized `MenuBarVisualState.symbolName` / `.toolTip` with unit tests, cached status-item icon updates, native status-button highlight while open, coalesced `SizingHostingView` panel resizing, dynamic battery SF Symbol in `PanelView`, and `SMAppService` `.requiresApproval` error cleanup in `AppModel`.
+- [x] `README.md` added with feature overview, guarantees, build/test, bundling, and live `pmset` verification instructions.
 
-**Phase 3 must know:**
-- `LaunchAtLoginManager` checks `Bundle.main.bundleURL.pathExtension == "app"`; once `scripts/bundle.sh` produces `build/StayLit.app` with a proper `Info.plist` (`LSUIElement = true`, bundle identifier, `LSMinimumSystemVersion = 15.0`), verify real `SMAppService.mainApp` register/unregister and System Settings Login Items behavior.
-- Verify `NSGlassEffectView` appearance, dynamic panel resizing, and `pmset -g assertions | grep -i StayLit` live against the bundled `.app`.
-- Verify live: Settings opens above another frontmost app, the Launch at Login approval/cancel flow refreshes, and the macOS 15 fallback panel has rounded corners.
-- App icon and any custom menu-bar symbol refinements live in Phase 3.
+**Interactive desktop checks (for the user):**
+- Click the menu-bar icon in `build/StayLit.app` to verify Liquid Glass appearance, status-item highlight, and dynamic panel resizing when banners/active app rules appear.
+- Option-click to quick-toggle manual Keep-Awake and confirm `pmset -g assertions | grep -i StayLit` shows and then clears the assertion.
+- Open Settings while another app is frontmost and confirm it rises cleanly.
+- Toggle Launch at Login in Settings and verify the System Settings Login Items approval/cancel flow refreshes.
+- On macOS 15 (if available), verify the `NSVisualEffectView` fallback panel has rounded corners.
 
 ## Planned layout
 - `Package.swift` — Swift 6, macOS target, zero third-party dependencies
@@ -56,9 +58,12 @@ Phases 0, 1, and 2 are complete and tested (65 tests across 13 suites, zero warn
   - `Storage/` — `UserDefaultsSettingsStore`
   - `Protocols/` — `PowerAssertionControlling`, `TimerScheduling`, `StayLitClock`, `WorkspaceObserving`, `PowerSourceObserving`, `SystemWakeObserving`, `SettingsStoring`
   - `Models/` — `SleepMode`, `KeepAwakeDuration`, `ManualTrigger`, `AppRule`, `RunningApp`, `BatteryGuardConfig`, `PowerState`, `EffectiveState`, `StayLitSettings`, `MenuBarVisualState`, `CountdownFormatter`, `AppRuleOverrideNote`
-- `Sources/StayLit/` — `StayLitApp`, `AppDelegate`, `AppModel`, `StatusController`, `GlassContainerView`, `GlassPanelController`, `PanelView`, `PanelCountdownClock`, `SettingsWindowController`, `SettingsView`, `LaunchAtLoginManager`
+- `Sources/StayLit/` — `StayLitApp`, `AppDelegate`, `AppModel`, `StatusController`, `GlassContainerView`, `GlassPanelController`, `PanelStyle`, `PanelView`, `PanelCountdownClock`, `SettingsWindowController`, `SettingsView`, `LaunchAtLoginManager`
 - `Tests/StayLitCoreTests/` — Swift Testing unit tests with fake power, workspace, battery, wake, and clock dependencies
-- `scripts/bundle.sh` — builds `build/StayLit.app` (Phase 3)
+- `scripts/bundle.sh` — builds and signs `build/StayLit.app`
+- `scripts/generate-icon.swift` — generates `Resources/AppIcon.icns`
+- `Resources/` — `Info.plist` and `AppIcon.icns`
+- `README.md` — usage, bundling, and live verification guide
 - `.agents/rules/` — modular rules loaded automatically alongside this file
 
 ## MUST rules
@@ -82,6 +87,7 @@ These choices were locked in interactively with the user. Propose changes; do no
 | Event model | Strictly event-driven (KVO on `NSWorkspace.runningApplications` for app rules, `NSWorkspace` wake notification, `IOPSNotificationCreateRunLoopSource`, one-shot expiry timer only when countdown active) |
 | Lid close & screen lock | Never block closed-lid sleep (safe thermal default); stay awake across manual screen lock when active |
 | Tech stack & UI | Swift 6 SPM, zero third-party deps, AppKit entry point (`NSApplicationDelegate`), Liquid Glass popover (`NSGlassEffectView` on macOS 26+ with `NSVisualEffectView` fallback), standard solid Settings window, follows system light/dark mode |
+| Design language | Matches the sibling apps Tbaredge and WattBar. Icon: the same black-glass tile with a single white glyph (a sun), no colour. Panel: 320 pt wide, 22 pt radius, no window shadow, headline/caption header, 7% primary-fill cards with 12 pt radius, glass Settings button, caption footer |
 | Menu-bar interaction | Left-click opens glass panel; Option-click or right-click quick-toggles manual Keep-Awake |
 | Startup | Launch at login via `SMAppService` (requires bundled `.app`) |
 | Quick-toggle with active app rule | Option-click / right-click toggles manual mode only; watched app rules stay independent |

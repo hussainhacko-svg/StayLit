@@ -183,18 +183,29 @@ final class AppModel {
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
+        var registerError: String?
         do {
             try launchAtLogin.setEnabled(enabled)
-            launchAtLoginError = nil
         } catch {
-            launchAtLoginError = error.localizedDescription
+            registerError = error.localizedDescription
         }
-        launchAtLoginState = launchAtLogin.currentState()
+        let updatedState = launchAtLogin.currentState()
+        launchAtLoginState = updatedState
+        // SMAppService.register() can throw Operation not permitted while moving status to .requiresApproval.
+        if enabled && updatedState == .requiresApproval {
+            launchAtLoginError = nil
+        } else {
+            launchAtLoginError = registerError
+        }
     }
 
-    func refreshLaunchAtLoginState() {
-        launchAtLoginError = nil
-        launchAtLoginState = launchAtLogin.currentState()
+    /// Re-reads the login item status, keeping any error visible until the status changes or `clearingError` is set.
+    func refreshLaunchAtLoginState(clearingError: Bool = false) {
+        let updatedState = launchAtLogin.currentState()
+        if clearingError || updatedState != launchAtLoginState {
+            launchAtLoginError = nil
+        }
+        launchAtLoginState = updatedState
     }
 
     func remainingManualTime(at now: Date) -> TimeInterval? {

@@ -13,6 +13,15 @@ private final class GlassPanel: NSPanel {
     }
 }
 
+private final class SizingHostingView<Content: View>: NSHostingView<Content> {
+    var onIntrinsicContentSizeInvalidated: (() -> Void)?
+
+    override func invalidateIntrinsicContentSize() {
+        super.invalidateIntrinsicContentSize()
+        onIntrinsicContentSizeInvalidated?()
+    }
+}
+
 @MainActor
 final class GlassPanelController {
     private let appModel: AppModel
@@ -20,12 +29,15 @@ final class GlassPanelController {
     private let onOpenSettings: () -> Void
     private let onQuit: () -> Void
 
+    var onVisibilityChange: ((Bool) -> Void)?
+
     private var panel: GlassPanel?
-    private var hostingView: NSHostingView<PanelView>?
+    private var hostingView: SizingHostingView<PanelView>?
     private weak var anchorButton: NSStatusBarButton?
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
     private var localKeyMonitor: Any?
+    private var isResizeScheduled = false
 
     var isOpen: Bool {
         panel != nil
@@ -66,12 +78,15 @@ final class GlassPanelController {
             }
         )
 
-        let hostingView = NSHostingView(rootView: view)
+        let hostingView = SizingHostingView(rootView: view)
         hostingView.sizingOptions = [.intrinsicContentSize]
+        hostingView.onIntrinsicContentSizeInvalidated = { [weak self] in
+            self?.schedulePanelResize()
+        }
         hostingView.layoutSubtreeIfNeeded()
         let contentSize = hostingView.fittingSize
 
-        let containerView = GlassContainerView.make(wrapping: hostingView, cornerRadius: 18)
+        let containerView = GlassContainerView.make(wrapping: hostingView, cornerRadius: 22)
         let panel = GlassPanel(
             contentRect: NSRect(origin: .zero, size: contentSize),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -80,7 +95,8 @@ final class GlassPanelController {
         )
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        // Liquid Glass draws its own edge and depth; a window shadow shows as a dark frame around it.
+        panel.hasShadow = false
         panel.isFloatingPanel = true
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
@@ -98,15 +114,21 @@ final class GlassPanelController {
         installEventMonitors()
 
         panel.makeKeyAndOrderFront(nil)
+        onVisibilityChange?(true)
     }
 
     func close() {
+        let wasOpen = panel != nil
         countdownClock.stop()
         removeEventMonitors()
+        isResizeScheduled = false
         panel?.orderOut(nil)
         panel = nil
         hostingView = nil
         anchorButton = nil
+        if wasOpen {
+            onVisibilityChange?(false)
+        }
     }
 
     func syncCountdownTicker() {
@@ -119,7 +141,21 @@ final class GlassPanelController {
         } else {
             countdownClock.stop()
         }
-        updatePanelSizeIfNeeded()
+        schedulePanelResize()
+    }
+
+    private func schedulePanelResize() {
+        guard isOpen, !isResizeScheduled else {
+            return
+        }
+        isResizeScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else {
+                return
+            }
+            self.isResizeScheduled = false
+            self.updatePanelSizeIfNeeded()
+        }
     }
 
     private func updatePanelSizeIfNeeded() {

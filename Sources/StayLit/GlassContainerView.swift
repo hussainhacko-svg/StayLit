@@ -2,7 +2,7 @@ import AppKit
 
 @MainActor
 enum GlassContainerView {
-    static func make(wrapping contentView: NSView, cornerRadius: CGFloat = 18) -> NSView {
+    static func make(wrapping contentView: NSView, cornerRadius: CGFloat = 22) -> NSView {
         if #available(macOS 26.0, *) {
             let glassView = NSGlassEffectView()
             glassView.style = .regular
@@ -12,7 +12,7 @@ enum GlassContainerView {
             return glassView
         } else {
             let visualEffectView = NSVisualEffectView()
-            visualEffectView.material = .popover
+            visualEffectView.material = .hudWindow
             visualEffectView.blendingMode = .behindWindow
             visualEffectView.state = .active
             // Layer corner radius does not reliably clip behind-window blur; maskImage does.

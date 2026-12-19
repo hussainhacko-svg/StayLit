@@ -7,7 +7,7 @@ struct PanelView: View {
     let onOpenSettings: () -> Void
     let onQuit: () -> Void
 
-    private static let panelWidth: CGFloat = 304
+    private static let panelWidth: CGFloat = 320
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -29,9 +29,14 @@ struct PanelView: View {
                 activeAppRulesRow(apps: activeMatchingApps)
             }
 
-            Rectangle()
-                .fill(Color.primary.opacity(0.12))
-                .frame(height: 0.5)
+            Button(action: onOpenSettings) {
+                Text("Settings…")
+                    .frame(maxWidth: .infinity)
+            }
+            .controlSize(.large)
+            .panelGlassButton()
+
+            Divider()
 
             footerRow
         }
@@ -40,19 +45,12 @@ struct PanelView: View {
     }
 
     private var statusHeader: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: statusSymbolName)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(statusTintColor)
-                .frame(width: 28, height: 28)
-                .background(statusTintColor.opacity(0.14), in: Circle())
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(statusTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary)
-                Text(statusSubtitle)
-                    .font(.system(size: 11))
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("StayLit")
+                    .font(.headline)
+                Text(statusLine)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -74,20 +72,14 @@ struct PanelView: View {
             )
             .toggleStyle(.switch)
             .labelsHidden()
-            .controlSize(.small)
         }
     }
 
     private func errorBanner(message: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 12))
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
                 .foregroundStyle(.red)
-                .padding(.top, 1)
-
-            Text(message)
-                .font(.system(size: 11))
-                .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 4)
@@ -95,60 +87,46 @@ struct PanelView: View {
             Button("Retry") {
                 appModel.retryAssertion()
             }
-            .buttonStyle(.plain)
-            .font(.system(size: 11, weight: .semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Color.primary.opacity(0.1), in: Capsule())
+            .controlSize(.small)
+            .panelGlassButton()
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .panelCard()
     }
 
     private func batteryGuardBanner(reason: BatteryGuardPauseReason, suppressed: ActiveTriggers) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                Image(systemName: "pause.circle.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.orange)
-                Text(batteryGuardReasonText(reason))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.primary)
-            }
+            Label(batteryGuardReasonText(reason), systemImage: "pause.circle.fill")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(.orange)
 
             if let suppressedSummary = triggerSummary(for: suppressed) {
                 Text("Suppressed: \(suppressedSummary)")
-                    .font(.system(size: 10.5))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .padding(.leading, 18)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .panelCard()
     }
 
     private var quickTimersSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Quick Timer")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
 
                 Spacer()
 
                 if let remaining = appModel.remainingManualTime(at: countdownClock.now) {
                     Text(CountdownFormatter.formatRemaining(remaining))
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.primary)
 
                     Button("Cancel") {
                         appModel.stopManual()
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.leading, 4)
                 }
@@ -161,7 +139,7 @@ struct PanelView: View {
                         appModel.startManual(duration: preset)
                     } label: {
                         Text(CountdownFormatter.presetLabel(for: preset))
-                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                            .font(.callout.weight(isSelected ? .semibold : .regular))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                             .background(
@@ -176,12 +154,13 @@ struct PanelView: View {
                 }
             }
         }
+        .panelCard()
     }
 
     private var sleepModeSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Sleep Mode")
-                .font(.system(size: 11, weight: .medium))
+                .font(.caption)
                 .foregroundStyle(.secondary)
 
             HStack(spacing: 6) {
@@ -199,10 +178,11 @@ struct PanelView: View {
 
             if let overrideNote = AppRuleOverrideNote.text(for: appModel.effectiveState, defaultMode: appModel.sleepMode) {
                 Text(overrideNote)
-                    .font(.system(size: 10.5))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
+        .panelCard()
     }
 
     private func sleepModeButton(mode: SleepMode, title: String, symbol: String) -> some View {
@@ -212,9 +192,9 @@ struct PanelView: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.caption)
                 Text(title)
-                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    .font(.callout.weight(isSelected ? .semibold : .regular))
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
@@ -231,49 +211,46 @@ struct PanelView: View {
     }
 
     private func activeAppRulesRow(apps: [AppRule]) -> some View {
-        let names = apps.map(\.displayName).joined(separator: ", ")
-        return HStack(spacing: 6) {
-            Image(systemName: "app.badge.checkmark")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            Text("Active app rules: \(names)")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 1) {
+            Text(apps.map(\.displayName).joined(separator: ", "))
+                .font(.callout.weight(.semibold))
                 .lineLimit(1)
                 .truncationMode(.tail)
+            Text(apps.count == 1 ? "App rule active" : "App rules active")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .panelCard()
     }
 
     private var footerRow: some View {
-        HStack {
-            Button(action: onOpenSettings) {
-                HStack(spacing: 4) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 11.5))
-                    Text("Settings…")
-                        .font(.system(size: 11.5))
-                }
+        HStack(spacing: 8) {
+            Text(appRulesSummary)
+
+            if !appModel.powerState.isOnACPower, let pct = appModel.powerState.batteryPercentage {
+                Label("\(pct)%", systemImage: batterySymbolName(for: pct))
+                    .monospacedDigit()
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.primary)
 
             Spacer()
 
-            if !appModel.powerState.isOnACPower, let pct = appModel.powerState.batteryPercentage {
-                Label("\(pct)%", systemImage: "battery.50")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.trailing, 8)
-            }
-
             Button("Quit", action: onQuit)
                 .buttonStyle(.plain)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
+                .keyboardShortcut("q")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    private var appRulesSummary: String {
+        let count = appModel.appRules.filter(\.isEnabled).count
+        switch count {
+        case 0:
+            return "No app rules"
+        case 1:
+            return "1 app rule"
+        default:
+            return "\(count) app rules"
         }
     }
 
@@ -285,59 +262,33 @@ struct PanelView: View {
         return triggers.matchingApps
     }
 
-    private var statusSymbolName: String {
-        switch appModel.visualState {
-        case .idle:
-            return "sun.max"
-        case .active(.displayAndSystem):
-            return "sun.max.fill"
-        case .active(.systemOnly):
-            return "sun.horizon.fill"
-        case .pausedByBatteryGuard:
-            return "pause.circle"
-        case .error:
-            return "exclamationmark.triangle.fill"
+    private func batterySymbolName(for percentage: Int) -> String {
+        switch percentage {
+        case ...12:
+            return "battery.0percent"
+        case ...37:
+            return "battery.25percent"
+        case ...62:
+            return "battery.50percent"
+        case ...87:
+            return "battery.75percent"
+        default:
+            return "battery.100percent"
         }
     }
 
-    private var statusTintColor: Color {
+    private var statusLine: String {
         switch appModel.visualState {
         case .idle:
-            return .secondary
-        case .active:
-            return .accentColor
-        case .pausedByBatteryGuard:
-            return .orange
-        case .error:
-            return .red
-        }
-    }
-
-    private var statusTitle: String {
-        switch appModel.visualState {
-        case .idle:
-            return "StayLit is Off"
-        case .active:
-            return "Staying Awake"
-        case .pausedByBatteryGuard:
-            return "Paused by Battery Guard"
-        case .error:
-            return "Assertion Error"
-        }
-    }
-
-    private var statusSubtitle: String {
-        switch appModel.visualState {
-        case .idle:
-            return "Mac will sleep normally"
+            return "Off · Mac sleeps normally"
         case .active(.displayAndSystem):
             return "Keeping display & system awake"
         case .active(.systemOnly):
             return "System awake, display may sleep"
         case .pausedByBatteryGuard:
-            return "Waiting for power recovery"
+            return "Paused by Battery Guard"
         case .error:
-            return "No power assertion held"
+            return "Error · not keeping awake"
         }
     }
 

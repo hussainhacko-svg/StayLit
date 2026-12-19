@@ -6,6 +6,7 @@ final class StatusController: NSObject {
     private let statusItem: NSStatusItem
     private let appModel: AppModel
     private let panelController: GlassPanelController
+    private var lastVisualState: MenuBarVisualState?
 
     init(appModel: AppModel, panelController: GlassPanelController) {
         self.appModel = appModel
@@ -19,6 +20,10 @@ final class StatusController: NSObject {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.imagePosition = .imageOnly
         }
+
+        panelController.onVisibilityChange = { [weak self] _ in
+            self?.syncHighlight()
+        }
     }
 
     func update(visualState: MenuBarVisualState, effectiveState: EffectiveState) {
@@ -26,14 +31,18 @@ final class StatusController: NSObject {
             return
         }
 
-        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
-        let image = NSImage(
-            systemSymbolName: symbolName(for: visualState),
-            accessibilityDescription: toolTip(for: visualState)
-        )?.withSymbolConfiguration(symbolConfig)
-        image?.isTemplate = true
-        button.image = image
-        button.toolTip = toolTip(for: visualState)
+        if visualState != lastVisualState {
+            let symbolConfig = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+            let description = visualState.toolTip
+            let image = NSImage(
+                systemSymbolName: visualState.symbolName,
+                accessibilityDescription: description
+            )?.withSymbolConfiguration(symbolConfig)
+            image?.isTemplate = true
+            button.image = image
+            button.toolTip = description
+            lastVisualState = visualState
+        }
 
         panelController.syncCountdownTicker()
     }
@@ -45,39 +54,22 @@ final class StatusController: NSObject {
             let isOptionClick = event.modifierFlags.contains(.option)
             if isRightClick || isOptionClick {
                 appModel.toggleManual(defaultDuration: .indefinite)
+                syncHighlight()
                 return
             }
         }
         panelController.toggle(relativeTo: sender)
     }
 
-    private func symbolName(for visualState: MenuBarVisualState) -> String {
-        switch visualState {
-        case .idle:
-            return "sun.max"
-        case .active(.displayAndSystem):
-            return "sun.max.fill"
-        case .active(.systemOnly):
-            return "sun.horizon.fill"
-        case .pausedByBatteryGuard:
-            return "pause.circle"
-        case .error:
-            return "exclamationmark.triangle.fill"
-        }
-    }
-
-    private func toolTip(for visualState: MenuBarVisualState) -> String {
-        switch visualState {
-        case .idle:
-            return "StayLit: Idle"
-        case .active(.displayAndSystem):
-            return "StayLit: Keeping Display & System Awake"
-        case .active(.systemOnly):
-            return "StayLit: Keeping System Awake (Display May Sleep)"
-        case .pausedByBatteryGuard:
-            return "StayLit: Paused by Battery Guard"
-        case .error(let message):
-            return "StayLit: Assertion Error — \(message)"
+    /// Matches the button highlight to panel visibility once the current click has finished.
+    ///
+    /// AppKit clears the highlight when a button's click tracking ends, so setting it inside the action is lost.
+    private func syncHighlight() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else {
+                return
+            }
+            self.statusItem.button?.highlight(self.panelController.isOpen)
         }
     }
 }
