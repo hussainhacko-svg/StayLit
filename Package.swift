@@ -11,7 +11,14 @@ let package = Package(
         .executable(name: "StayLit", targets: ["StayLit"])
     ],
     targets: [
-        .target(name: "StayLitCore"),
+        .target(
+            name: "StayLitCore",
+            linkerSettings: [
+                .linkedFramework("IOKit"),
+                .linkedFramework("CoreFoundation"),
+                .linkedFramework("AppKit")
+            ]
+        ),
         .executableTarget(
             name: "StayLit",
             dependencies: ["StayLitCore"]
