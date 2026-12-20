@@ -16,16 +16,27 @@ INFO_PLIST_SRC="$ROOT_DIR/Resources/Info.plist"
 # Defaults to ad-hoc signing ("-") for local use.
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 BUILD_CONFIG="${BUILD_CONFIG:-release}"
+# Architectures to build. Release builds default to a universal binary so Intel Macs on
+# macOS 15 are supported; set ARCHS="arm64" (or "x86_64") for a faster single-arch build.
+if [[ "$BUILD_CONFIG" == "release" ]]; then
+  ARCHS="${ARCHS:-arm64 x86_64}"
+else
+  ARCHS="${ARCHS:-}"
+fi
 REGENERATE_ICON=false
+MAKE_ZIP=false
 
 for arg in "$@"; do
   case "$arg" in
     --regenerate-icon)
       REGENERATE_ICON=true
       ;;
+    --zip)
+      MAKE_ZIP=true
+      ;;
     *)
       echo "Unknown option: $arg" >&2
-      echo "Usage: $0 [--regenerate-icon]" >&2
+      echo "Usage: $0 [--regenerate-icon] [--zip]" >&2
       exit 1
       ;;
   esac
@@ -37,6 +48,9 @@ if [[ "$REGENERATE_ICON" == true || ! -f "$ICON_SRC" ]]; then
 fi
 
 BUILD_ARGS=(--package-path "$ROOT_DIR" -c "$BUILD_CONFIG")
+for arch in $ARCHS; do
+  BUILD_ARGS+=(--arch "$arch")
+done
 if [[ -n "${SWIFT_BUILD_FLAGS:-}" ]]; then
   # shellcheck disable=SC2206
   EXTRA_FLAGS=(${SWIFT_BUILD_FLAGS})
@@ -72,6 +86,13 @@ printf 'APPL????' > "$CONTENTS_DIR/PkgInfo"
 
 plutil -lint "$CONTENTS_DIR/Info.plist"
 
+for arch in $ARCHS; do
+  if ! lipo "$MACOS_DIR/$APP_NAME" -verify_arch "$arch"; then
+    echo "error: $MACOS_DIR/$APP_NAME is missing architecture $arch" >&2
+    exit 1
+  fi
+done
+
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
   echo "Signing $APP_BUNDLE (ad-hoc)..."
   codesign --force --deep --sign - "$APP_BUNDLE"
@@ -83,3 +104,13 @@ codesign --verify --deep --strict "$APP_BUNDLE"
 
 echo "Built $APP_BUNDLE"
 ls -lh "$MACOS_DIR/$APP_NAME" "$RESOURCES_DIR/AppIcon.icns" "$CONTENTS_DIR/Info.plist" "$CONTENTS_DIR/PkgInfo"
+
+if [[ "$MAKE_ZIP" == true ]]; then
+  VERSION="$(plutil -extract CFBundleShortVersionString raw "$CONTENTS_DIR/Info.plist")"
+  ZIP_PATH="$BUILD_DIR/$APP_NAME-$VERSION.zip"
+  rm -f "$ZIP_PATH"
+  # ditto keeps the code signature, extended attributes, and bundle structure intact.
+  ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_PATH"
+  echo "Packaged $ZIP_PATH"
+  shasum -a 256 "$ZIP_PATH"
+fi

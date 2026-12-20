@@ -11,8 +11,8 @@ A lightweight, zero-permission, zero-dependency macOS menu-bar utility that keep
 - **Phase 2 — Menu-Bar App (Done):** AppKit `NSStatusItem` (left-click glass panel, Option-click/right-click quick toggle), Liquid Glass popover (`NSGlassEffectView` with `NSVisualEffectView` fallback), and a standard Settings window for App Rules, Battery Guard, Sleep Mode, and Launch at Login.
 - **Phase 3 — Bundling & Polish (Done):** `scripts/bundle.sh` producing `build/StayLit.app`, `scripts/generate-icon.swift` + `Resources/AppIcon.icns`, `Resources/Info.plist`, `MenuBarVisualState` symbol/tooltip centralization, status-item highlight & coalesced panel resizing, `SMAppService` approval error polish, and `README.md`.
 
-## Current status (updated 2026-12-20)
-Phases 0, 1, 2, and 3 are complete and tested (67 tests across 13 suites, zero warnings). `build/StayLit.app` builds, lints, signs, and verifies cleanly. Remaining live checks are interactive desktop checks (Liquid Glass appearance, live `pmset` toggle, Settings over another frontmost app, and System Settings Login Items toggle).
+## Current status (updated 2026-12-21)
+Phases 0, 1, 2, and 3 are complete and tested (67 tests across 13 suites passing in debug and release; zero compiler warnings in a clean release build; the universal bundle step prints one toolchain notice that x86_64 is deprecated, which is harmless since both slices are stamped `minos 15.0`). `build/StayLit.app` builds as a universal (`arm64` + `x86_64`) binary, lints, signs, and verifies cleanly. Release prep for 1.0.0 is done: `LICENSE` (MIT), `CHANGELOG.md`, `NSHumanReadableCopyright`, README Install/Release sections, and `scripts/bundle.sh --zip`. Measured idle footprint: ~13 MB physical footprint, 0% CPU, 0.0 energy impact, no further idle wakeups once startup settles, no assertion held. The x86_64 slice is verified with `lipo`/`otool` but has not been launched (no Rosetta on the dev Mac). Remaining live checks are interactive desktop checks (Liquid Glass appearance, live `pmset` toggle, Settings over another frontmost app, and System Settings Login Items toggle).
 
 **Already built in `StayLitCore`:**
 - `StayLitEngine`: pure state and rule resolution.
@@ -41,6 +41,7 @@ Phases 0, 1, 2, and 3 are complete and tested (67 tests across 13 suites, zero w
 - [x] `scripts/bundle.sh`: builds release (`-Osize`) or configurable `BUILD_CONFIG`, supports `--regenerate-icon`, `SIGN_IDENTITY`, and optional `SWIFT_BUILD_FLAGS`, stamps the real SDK version via `-platform_version` (SwiftPM otherwise records the deployment target, 15.0), writes `Contents/PkgInfo`, runs `plutil -lint`, signs, and runs `codesign --verify --deep --strict`.
 - [x] Menu-bar & panel polish: centralized `MenuBarVisualState.symbolName` / `.toolTip` with unit tests, cached status-item icon updates, native status-button highlight while open, coalesced `SizingHostingView` panel resizing, dynamic battery SF Symbol in `PanelView`, and `SMAppService` `.requiresApproval` error cleanup in `AppModel`.
 - [x] `README.md` added with feature overview, guarantees, build/test, bundling, and live `pmset` verification instructions.
+- [x] Release prep: universal release build (`ARCHS`, default `arm64 x86_64`, verified with `lipo`), `--zip` packaging via `ditto` with SHA-256 output, MIT `LICENSE`, `CHANGELOG.md`, and README Install (Gatekeeper "Open Anyway") and Release sections.
 
 **Interactive desktop checks (for the user):**
 - Click the menu-bar icon in `build/StayLit.app` to verify Liquid Glass appearance, status-item highlight, and dynamic panel resizing when banners/active app rules appear.
@@ -63,7 +64,8 @@ Phases 0, 1, 2, and 3 are complete and tested (67 tests across 13 suites, zero w
 - `scripts/bundle.sh` — builds and signs `build/StayLit.app`
 - `scripts/generate-icon.swift` — generates `Resources/AppIcon.icns`
 - `Resources/` — `Info.plist` and `AppIcon.icns`
-- `README.md` — usage, bundling, and live verification guide
+- `README.md` — usage, install, bundling, release, and live verification guide
+- `CHANGELOG.md`, `LICENSE` (MIT)
 - `.agents/rules/` — modular rules loaded automatically alongside this file
 
 ## MUST rules
@@ -81,7 +83,7 @@ These choices were locked in interactively with the user. Propose changes; do no
 |---|---|
 | App name & folder | `StayLit` (`/Users/hussainj/documents/StayLit`) |
 | Triggers in scope | Manual toggle + quick timers (`15m`, `30m`, `1h`, `2h`, `Indefinite`); App-based rules (bundle ID); Battery guard (auto-pause below threshold % or on battery power) |
-| Out of scope (for now) | CPU/network activity polling triggers; global keyboard shortcut; DMG/ZIP notarization & Sparkle release pipeline |
+| Out of scope (for now) | CPU/network activity polling triggers; global keyboard shortcut; notarization, DMG & Sparkle release pipeline (plain ad-hoc ZIP packaging is in scope) |
 | Sleep modes | Keep Display Awake (`kIOPMAssertionTypeNoDisplaySleep`) vs. System Only / allow display sleep (`kIOPMAssertionTypeNoIdleSleep`) |
 | Power API | Public IOKit `IOPMAssertionCreateWithName` / `IOPMAssertionRelease` only; no `caffeinate`, no private APIs, zero permissions |
 | Event model | Strictly event-driven (KVO on `NSWorkspace.runningApplications` for app rules, `NSWorkspace` wake notification, `IOPSNotificationCreateRunLoopSource`, one-shot expiry timer only when countdown active) |
@@ -90,6 +92,7 @@ These choices were locked in interactively with the user. Propose changes; do no
 | Design language | Matches the sibling apps Tbaredge and WattBar. Icon: the same black-glass tile with a single white glyph (a sun), no colour. Panel: 320 pt wide, 22 pt radius, no window shadow, headline/caption header, 7% primary-fill cards with 12 pt radius, glass Settings button, caption footer |
 | Menu-bar interaction | Left-click opens glass panel; Option-click or right-click quick-toggles manual Keep-Awake |
 | Startup | Launch at login via `SMAppService` (requires bundled `.app`) |
+| Release distribution | Ad-hoc signed, non-notarized universal ZIP (`scripts/bundle.sh --zip`) with Gatekeeper "Open Anyway" instructions; MIT license; copyright "StayLit contributors" |
 | Quick-toggle with active app rule | Option-click / right-click toggles manual mode only; watched app rules stay independent |
 | `pmset` assertion reason | Keep zero IOKit churn; a stale `pmset` reason string when triggers change under the same sleep mode is acceptable |
 | Failed sleep-mode switch | Release-before-create (strictly at most one assertion); if creation fails, hold no assertion until the next event retries and show the error clearly in the UI |
