@@ -5,16 +5,9 @@ import Testing
 @Suite("UserDefaultsSettingsStore")
 @MainActor
 struct UserDefaultsSettingsStoreTests {
-    private func makeIsolatedDefaults() -> (UserDefaults, String) {
-        let suiteName = "StayLitTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        return (defaults, suiteName)
-    }
-
     @Test("Empty store returns defaults without writing to UserDefaults")
     func emptyStoreReturnsDefaultsWithoutWriting() {
-        let (defaults, suiteName) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = InMemoryUserDefaults()
 
         let key = "test.settings"
         let store = UserDefaultsSettingsStore(userDefaults: defaults, key: key)
@@ -26,8 +19,7 @@ struct UserDefaultsSettingsStoreTests {
 
     @Test("Round-trips custom sleep mode, app rules, and battery guard settings")
     func roundTripsSettings() {
-        let (defaults, suiteName) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = InMemoryUserDefaults()
 
         let key = "test.settings"
         let store = UserDefaultsSettingsStore(userDefaults: defaults, key: key)
@@ -66,8 +58,7 @@ struct UserDefaultsSettingsStoreTests {
 
     @Test("Corrupt stored data gracefully returns defaults without mutating storage")
     func corruptDataReturnsDefaultsWithoutMutating() {
-        let (defaults, suiteName) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = InMemoryUserDefaults()
 
         let key = "test.settings"
         let corrupt = Data("not-valid-json".utf8)
@@ -80,8 +71,7 @@ struct UserDefaultsSettingsStoreTests {
 
     @Test("Saving identical settings skips redundant writes")
     func skipsRedundantWrites() {
-        let (defaults, suiteName) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = InMemoryUserDefaults()
 
         let key = "test.settings"
         let store = UserDefaultsSettingsStore(userDefaults: defaults, key: key)

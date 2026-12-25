@@ -15,6 +15,7 @@ description: Event-driven architecture, zero-polling constraints, timer handling
 - **Battery Guard:** Read `IOPSCopyPowerSourcesInfo()` **once** at startup to seed current state, then react solely to `IOPSNotificationCreateRunLoopSource` callbacks.
   - If a reading fails, keep the last known state. Never treat a failed read as AC power.
 - **Countdown Timers:** Schedule a single **one-shot** timer for the exact expiration deadline (`Date`). Never tick every second in the background.
+  - Re-check the deadline on system wake and `NSSystemClockDidChange`, observed only while a deadline is pending.
   - Any UI countdown label refresh timer must run **only** while the popover panel is visible and must invalidate immediately when the panel closes.
 
 ## Minimal System Usage (MUST)

@@ -26,6 +26,10 @@ let package = Package(
         .testTarget(
             name: "StayLitCoreTests",
             dependencies: ["StayLitCore"]
+        ),
+        .testTarget(
+            name: "StayLitTests",
+            dependencies: ["StayLit", "StayLitCore"]
         )
     ]
 )

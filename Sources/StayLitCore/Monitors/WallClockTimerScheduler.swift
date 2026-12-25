@@ -1,9 +1,10 @@
 import Foundation
 
-/// One-shot timer scheduler anchored to wall-clock deadlines and system wake events.
+/// One-shot timer scheduler anchored to wall-clock deadlines, system wake, and clock changes.
 ///
-/// Only observes `NSWorkspace.didWakeNotification` while a deadline is pending, so idle overhead is zero.
-/// If a deadline passes while the Mac sleeps, waking immediately triggers the pending callback.
+/// Only observes wake and clock change notifications while a deadline is pending, so idle overhead is zero.
+/// If a deadline passes while the Mac sleeps or because the clock jumps forward, the pending callback
+/// fires as soon as the notification arrives.
 @MainActor
 public final class WallClockTimerScheduler: TimerScheduling {
     /// Schedules a single delayed callback and returns a closure that cancels it.
@@ -14,6 +15,7 @@ public final class WallClockTimerScheduler: TimerScheduling {
 
     private let clock: any StayLitClock
     private let wakeObserver: any SystemWakeObserving
+    private let clockChangeObserver: any SystemClockChangeObserving
     private let scheduleDelay: DelayScheduler
     private var pendingDeadline: Date?
     private var pendingHandler: (@MainActor () -> Void)?
@@ -23,10 +25,12 @@ public final class WallClockTimerScheduler: TimerScheduling {
     public init(
         clock: any StayLitClock = SystemClock(),
         wakeObserver: any SystemWakeObserving = SystemWakeObserver(),
+        clockChangeObserver: any SystemClockChangeObserving = SystemClockChangeObserver(),
         scheduleDelay: DelayScheduler? = nil
     ) {
         self.clock = clock
         self.wakeObserver = wakeObserver
+        self.clockChangeObserver = clockChangeObserver
         self.scheduleDelay = scheduleDelay ?? Self.defaultDelayScheduler
     }
 
@@ -36,18 +40,22 @@ public final class WallClockTimerScheduler: TimerScheduling {
         pendingDeadline = deadline
         pendingHandler = handler
         wakeObserver.startObserving { [weak self] in
-            self?.handleSystemWake()
+            self?.recheckDeadline()
+        }
+        clockChangeObserver.startObserving { [weak self] in
+            self?.recheckDeadline()
         }
         armTimer(for: deadline)
     }
 
-    /// Cancels the pending timer and stops wake observation. Safe to call repeatedly.
+    /// Cancels the pending timer and stops wake and clock change observation. Safe to call repeatedly.
     public func cancel() {
         cancelDelay?()
         cancelDelay = nil
         pendingDeadline = nil
         pendingHandler = nil
         wakeObserver.stopObserving()
+        clockChangeObserver.stopObserving()
     }
 
     private func armTimer(for deadline: Date) {
@@ -57,7 +65,8 @@ public final class WallClockTimerScheduler: TimerScheduling {
         }
     }
 
-    private func handleSystemWake() {
+    /// Fires or re-arms the pending timer, whose delay no longer matches the wall clock.
+    private func recheckDeadline() {
         guard let deadline = pendingDeadline else {
             return
         }

@@ -43,7 +43,8 @@ public final class SystemPowerSourceObserver: PowerSourceObserving {
         guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else {
             return nil
         }
-        let fallbackProvidingSource = IOPSGetProvidingPowerSourceType(blob)?.takeRetainedValue() as String?
+        // A "Get" function: the caller does not own the returned string, so it must not be released.
+        let fallbackProvidingSource = IOPSGetProvidingPowerSourceType(blob)?.takeUnretainedValue() as String?
         guard let sources = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef] else {
             return nil
         }

@@ -9,6 +9,7 @@ struct WallClockTimerSchedulerTests {
     private final class Harness {
         let clock = FakeClock()
         let wakeObserver = FakeSystemWakeObserver()
+        let clockChangeObserver = FakeSystemClockChangeObserver()
         private(set) var scheduledDelays: [TimeInterval] = []
         private(set) var cancelCalls = 0
         private var pendingHandlers: [Int: @MainActor () -> Void] = [:]
@@ -20,7 +21,8 @@ struct WallClockTimerSchedulerTests {
             }
             let created = WallClockTimerScheduler(
                 clock: clock,
-                wakeObserver: wakeObserver
+                wakeObserver: wakeObserver,
+                clockChangeObserver: clockChangeObserver
             ) { [unowned self] delay, handler in
                 let token = nextToken
                 nextToken += 1
@@ -135,5 +137,49 @@ struct WallClockTimerSchedulerTests {
 
         harness.fireLatest()
         #expect(fired)
+    }
+
+    @Test("Clock jumping past the deadline fires immediately and stops observation")
+    func clockJumpPastDeadlineFiresImmediately() {
+        let harness = Harness()
+        var fireCount = 0
+
+        harness.scheduler.schedule(at: harness.clock.now.addingTimeInterval(300)) { fireCount += 1 }
+        #expect(harness.clockChangeObserver.isObserving)
+        harness.clock.advance(by: 600)
+        harness.clockChangeObserver.simulateClockChange()
+
+        #expect(fireCount == 1)
+        #expect(!harness.clockChangeObserver.isObserving)
+        #expect(!harness.wakeObserver.isObserving)
+        #expect(harness.pendingCount == 0)
+    }
+
+    @Test("Clock change before the deadline re-arms with the new delay", arguments: [250.0, -250.0])
+    func clockChangeBeforeDeadlineRearmsTimer(jump: TimeInterval) {
+        let harness = Harness()
+        var fireCount = 0
+
+        harness.scheduler.schedule(at: harness.clock.now.addingTimeInterval(900)) { fireCount += 1 }
+        harness.clock.advance(by: jump)
+        harness.clockChangeObserver.simulateClockChange()
+
+        #expect(fireCount == 0)
+        #expect(harness.scheduledDelays == [900, 900 - jump])
+        #expect(harness.pendingCount == 1)
+        #expect(harness.clockChangeObserver.isObserving)
+    }
+
+    @Test("Clock changes are observed only while a deadline is pending")
+    func observesClockOnlyWhilePending() {
+        let harness = Harness()
+        _ = harness.scheduler
+        #expect(!harness.clockChangeObserver.isObserving)
+
+        harness.scheduler.schedule(at: harness.clock.now.addingTimeInterval(300)) {}
+        #expect(harness.clockChangeObserver.isObserving)
+
+        harness.scheduler.cancel()
+        #expect(!harness.clockChangeObserver.isObserving)
     }
 }

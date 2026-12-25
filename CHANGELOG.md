@@ -2,6 +2,14 @@
 
 All notable changes to StayLit are documented here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.0.1] - 2026-12-25
+
+### Fixed
+- Quick timers now end on time when the system clock jumps forward while they are running.
+- Switching to another quick timer no longer briefly shows an extra second (such as `15:01`).
+- Corrected memory ownership of the power source name read from IOKit.
+- Running the tests no longer leaves empty preference files in `~/Library/Preferences`.
+
 ## [1.0.0] - 2026-12-21
 
 First public release.
